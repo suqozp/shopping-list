@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>雲端同步採買清單</title>
+    <style>
+        :root {
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-main: #2c3e50;
+            --text-sub: #7f8c8d;
+            --accent: #3498db;
+            --accent-hover: #2980b9;
+            --success: #27ae60;
+            --danger: #e74c3c;
+            --border-radius: 12px;
+            --shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            margin: 0;
+            padding: 20px;
+            line-height: 1.6;
+        }
+
+        .container { max-width: 1000px; margin: 0 auto; }
+
+        h1 {
+            text-align: center;
+            font-weight: 300;
+            margin-bottom: 10px;
+        }
+
+        /* 同步狀態指示燈 */
+        .status-indicator {
+            text-align: center;
+            font-size: 0.8rem;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 5px;
+        }
+        .dot {
+            height: 10px;
+            width: 10px;
+            background-color: #bbb;
+            border-radius: 50%;
+            display: inline-block;
+        }
+        .dot.online { background-color: var(--success); box-shadow: 0 0 5px var(--success); }
+
+        /* 進度條 */
+        .progress-wrapper {
+            background: #e0e0e0;
+            border-radius: 20px;
+            height: 12px;
+            width: 100%;
+            margin-bottom: 10px;
+            overflow: hidden;
+        }
+        .progress-bar {
+            background: var(--success);
+            height: 100%;
+            width: 0%;
+            transition: width 0.4s ease;
+        }
+        .progress-text { text-align: right; font-size: 0.9rem; color: var(--text-sub); margin-bottom: 30px; }
+
+        /* 控制區 */
+        .controls {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 40px;
+        }
+        input, select {
+            padding: 12px;
+            border: 1px solid #e1e1e1;
+            border-radius: 8px;
+            font-size: 1rem;
+            flex: 1;
+        }
+        button {
+            background-color: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        button:hover { background-color: var(--accent-hover); }
+
+        /* 重置按鈕 - 加上紅色 */
+        button.reset-btn {
+            background-color: transparent;
+            color: var(--danger);
+            border: 1px solid var(--danger);
+        }
+        button.reset-btn:hover { background-color: var(--danger); color: white; }
+
+        /* 分類與卡片 */
+        .category-section { margin-bottom: 40px; }
+        .category-title {
+            font-size: 1.2rem;
+            border-left: 4px solid var(--accent);
+            padding-left: 15px;
+            margin-bottom: 15px;
+            font-weight: 600;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 20px;
+        }
+        .card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: var(--border-radius);
+            box-shadow: var(--shadow);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            position: relative;
+            transition: transform 0.2s;
+        }
+        .card:hover { transform: translateY(-2px); }
+
+        /* 刪除按鈕 */
+        .delete-btn {
+            position: absolute;
+            top: 5px; right: 5px;
+            background: transparent; color: #fab1a0;
+            border: none; font-size: 1.2rem; padding: 5px 10px;
+            border-radius: 50%; opacity: 0.5;
+        }
+        .delete-btn:hover { background-color: #ffecec; color: var(--danger); opacity: 1; }
+
+        /* Checkbox */
+        .checkbox-container { position: relative; cursor: pointer; font-size: 22px; user-select: none; }
+        .checkbox-container input { position: absolute; opacity: 0; height: 0; width: 0; }
+        .checkmark {
+            position: relative; display: inline-block; height: 24px; width: 24px;
+            background-color: #fff; border: 2px solid #d1d1d1; border-radius: 6px;
+        }
+        .checkbox-container input:checked ~ .checkmark { background-color: var(--success); border-color: var(--success); }
+        .checkbox-container .checkmark:after {
+            content: ""; position: absolute; display: none;
+            left: 8px; top: 4px; width: 5px; height: 10px;
+            border: solid white; border-width: 0 2px 2px 0; transform: rotate(45deg);
+        }
+        .checkbox-container input:checked ~ .checkmark:after { display: block; }
+
+        /* 內容與選單 */
+        .card-content { flex: 1; display: flex; flex-direction: column; gap: 8px; padding-right: 20px; }
+        .item-name { font-size: 1.1rem; font-weight: 600; margin: 0; }
+        .card.done .item-name { text-decoration: line-through; color: #bdc3c7; }
+        .owner-select {
+            font-size: 0.85rem; padding: 5px 10px; border-radius: 20px;
+            border: 1px solid #eee; background: #f9f9f9; width: auto; color: var(--text-sub);
+        }
+
+        @media (max-width: 600px) { .controls { flex-direction: column; } .grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>☁️ 雲端同步清單</h1>
+    <div class="status-indicator">
+        <span class="dot" id="statusDot"></span> <span id="statusText">連線中...</span>
+    </div>
+
+    <div class="progress-wrapper">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+    <div class="progress-text">完成度: <span id="progressText">0%</span></div>
+
+    <div class="controls">
+        <input type="text" id="newItemName" placeholder="輸入項目名稱">
+        <select id="newItemCategory">
+            <option value="Costco">Costco</option>
+            <option value="大賣場/菜市場">大賣場/菜市場</option>
+            <option value="器具/雜項">器具/雜項</option>
+        </select>
+        <button id="addBtn">+ 新增</button>
+        <button class="reset-btn" id="resetBtn">重置資料庫</button>
+    </div>
+
+    <div id="listContainer"></div>
+</div>
+
+<!-- 引入 Firebase SDK -->
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, set, onValue, push, remove, update } 
+    from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    // =========================================================
+    // 【請將這裡替換成你從 Firebase 取得的設定碼】
+    // =========================================================
+    const firebaseConfig = {
+  apiKey: "AIzaSyDwPOBkOgK9Wc6532Iva_GEthA0kLv55V0",
+  authDomain: "shopping-list-9d3ad.firebaseapp.com",
+  databaseURL: "https://shopping-list-9d3ad-default-rtdb.firebaseio.com",
+  projectId: "shopping-list-9d3ad",
+  storageBucket: "shopping-list-9d3ad.firebasestorage.app",
+  messagingSenderId: "586584081212",
+  appId: "1:586584081212:web:0b5d1e5c940e366b3a1439",
+  measurementId: "G-1H9NQFWM2G"
+};
+    // =========================================================
+
+    // 初始化 Firebase
+    let app, db;
+    try {
+        app = initializeApp(firebaseConfig);
+        db = getDatabase(app);
+    } catch (e) {
+        console.error("Firebase 設定錯誤", e);
+        document.getElementById('statusText').innerText = "設定錯誤：請檢查程式碼中的 firebaseConfig";
+        document.getElementById('statusText').style.color = "red";
+    }
+
+    const dbRef = ref(db, 'shopping_list');
+    const owners = ["未定", "黑人", "Bella", "Miss V"];
+    
+    // 預設資料
+    const defaultItems = [
+        { name: "鋁箔紙", category: "器具/雜項", done: false, owner: "未定" },
+        { name: "鋁箔紙盒", category: "器具/雜項", done: false, owner: "未定" },
+        { name: "烤肉夾", category: "器具/雜項", done: false, owner: "未定" },
+        { name: "竹籤", category: "器具/雜項", done: false, owner: "未定" },
+        { name: "卡式爐", category: "器具/雜項", done: false, owner: "未定" },
+        { name: "火鍋湯底", category: "Costco", done: false, owner: "未定" },
+        { name: "牛肉火鍋片", category: "Costco", done: false, owner: "未定" },
+        { name: "牛肉燒烤片", category: "Costco", done: false, owner: "未定" },
+        { name: "豬肉火鍋片", category: "Costco", done: false, owner: "未定" },
+        { name: "雞翅", category: "Costco", done: false, owner: "未定" },
+        { name: "貢丸", category: "Costco", done: false, owner: "未定" },
+        { name: "沙拉", category: "Costco", done: false, owner: "未定" },
+        { name: "甜點", category: "Costco", done: false, owner: "未定" },
+        { name: "飲料", category: "Costco", done: false, owner: "未定" },
+        { name: "魚片", category: "Costco", done: false, owner: "未定" },
+        { name: "玉米", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "絲瓜", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "櫛瓜", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "青江菜", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "高麗菜", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "茼蒿", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "金針菇", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "豆皮", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "蝦子", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "蛤蜊", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "米血", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "蝦滑", category: "大賣場/菜市場", done: false, owner: "未定" },
+        { name: "蒸煮麵/王子麵", category: "大賣場/菜市場", done: false, owner: "未定" }
+    ];
+
+    // 監聽資料庫變動 (核心功能)
+    onValue(dbRef, (snapshot) => {
+        document.getElementById('statusDot').className = 'dot online';
+        document.getElementById('statusText').innerText = '已連線同步中';
+
+        const data = snapshot.val();
+        let items = [];
+        
+        if (data) {
+            // 將 Firebase 物件轉為陣列
+            items = Object.keys(data).map(key => ({
+                id: key,
+                ...data[key]
+            }));
+        } else {
+            // 如果資料庫是空的，自動寫入預設資料
+            defaultItems.forEach(item => push(dbRef, item));
+            return; 
+        }
+
+        render(items);
+    }, (error) => {
+        console.error(error);
+        document.getElementById('statusDot').className = 'dot';
+        document.getElementById('statusText').innerText = '連線失敗';
+    });
+
+    // 渲染畫面
+    function render(items) {
+        const container = document.getElementById('listContainer');
+        container.innerHTML = '';
+
+        const total = items.length;
+        const doneCount = items.filter(i => i.done).length;
+        const percent = total === 0 ? 0 : Math.round((doneCount / total) * 100);
+        
+        document.getElementById('progressBar').style.width = percent + '%';
+        document.getElementById('progressText').textContent = `${doneCount} / ${total} (${percent}%)`;
+
+        const categories = [...new Set(items.map(i => i.category))];
+
+        categories.forEach(cat => {
+            const section = document.createElement('div');
+            section.className = 'category-section';
+            
+            const title = document.createElement('div');
+            title.className = 'category-title';
+            title.innerText = cat;
+            section.appendChild(title);
+
+            const grid = document.createElement('div');
+            grid.className = 'grid';
+
+            items.filter(i => i.category === cat).forEach(item => {
+                const card = document.createElement('div');
+                card.className = `card ${item.done ? 'done' : ''}`;
+
+                // 刪除按鈕
+                const delBtn = document.createElement('button');
+                delBtn.className = 'delete-btn';
+                delBtn.innerHTML = '&times;';
+                delBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    if(confirm(`確定刪除「${item.name}」?`)) {
+                        remove(ref(db, `shopping_list/${item.id}`));
+                    }
+                };
+
+                // Checkbox
+                const label = document.createElement('label');
+                label.className = 'checkbox-container';
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = item.done;
+                checkbox.onclick = () => {
+                    update(ref(db, `shopping_list/${item.id}`), { done: !item.done });
+                };
+                const checkmark = document.createElement('span');
+                checkmark.className = 'checkmark';
+                label.appendChild(checkbox);
+                label.appendChild(checkmark);
+
+                // 內容
+                const content = document.createElement('div');
+                content.className = 'card-content';
+                
+                const name = document.createElement('h3');
+                name.className = 'item-name';
+                name.innerText = item.name;
+
+                const select = document.createElement('select');
+                select.className = 'owner-select';
+                owners.forEach(owner => {
+                    const opt = document.createElement('option');
+                    opt.value = owner;
+                    opt.innerText = owner === "未定" ? "誰要買？" : owner;
+                    if (item.owner === owner) opt.selected = true;
+                    select.appendChild(opt);
+                });
+                select.onchange = (e) => {
+                    update(ref(db, `shopping_list/${item.id}`), { owner: e.target.value });
+                };
+
+                content.appendChild(name);
+                content.appendChild(select);
+                card.appendChild(delBtn);
+                card.appendChild(label);
+                card.appendChild(content);
+                grid.appendChild(card);
+            });
+            section.appendChild(grid);
+            container.appendChild(section);
+        });
+    }
+
+    // 新增按鈕事件
+    document.getElementById('addBtn').addEventListener('click', () => {
+        const nameInput = document.getElementById('newItemName');
+        const catInput = document.getElementById('newItemCategory');
+        if (nameInput.value.trim() === "") return alert("請輸入名稱");
+        
+        push(dbRef, {
+            name: nameInput.value,
+            category: catInput.value,
+            done: false,
+            owner: "未定"
+        });
+        nameInput.value = "";
+    });
+
+    // 重置按鈕事件
+    document.getElementById('resetBtn').addEventListener('click', () => {
+        if(confirm("⚠️ 警告：這會清空雲端資料庫並恢復成預設清單！\n所有人的資料都會被重置。確定嗎？")) {
+            set(dbRef, null).then(() => { // 先清空
+                // onValue 會偵測到空資料，並自動觸發 defaultItems 的寫入
+            });
+        }
+    });
+
+</script>
+</body>
+</html>
